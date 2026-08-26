@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clinical Overtime Tracker</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        .active-tab {
+            border-bottom: 2px solid #2563eb;
+            color: #2563eb;
+            font-weight: 600;
+        }
+        .tabular { font-variant-numeric: tabular-nums; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+    <!-- header -->
+    <header class="bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between gap-4 flex-wrap">
+        <div>
+            <h1 class="text-base font-bold text-slate-900">Clinical Overtime Tracker</h1>
+            <p class="text-xs text-slate-500">Overtime requests, rolling fatigue exposure and two-level sign-off</p>
+        </div>
+        <div class="flex items-center gap-4 text-xs">
+            <div class="text-right">
+                <label for="current-user" class="block text-[10px] font-bold uppercase text-slate-500 tracking-wider">Signed in as</label>
+                <select id="current-user" class="border border-slate-300 rounded px-1.5 py-0.5 text-xs font-semibold text-slate-700 bg-white"></select>
+            </div>
+            <div class="text-right border-l border-slate-200 pl-4">
+                <span class="block text-[10px] font-bold uppercase text-slate-500 tracking-wider">Today</span>
+                <span id="system-date-display" class="font-semibold text-slate-700 tabular"></span>
+            </div>
+            <div class="text-right border-l border-slate-200 pl-4">
+                <span class="block text-[10px] font-bold uppercase text-slate-500 tracking-wider">Rolling window</span>
+                <span id="policy-indicator" class="font-semibold text-slate-700 tabular"></span>
+            </div>
+            <button id="reset-system-btn" class="border border-slate-300 rounded px-2.5 py-1 font-semibold text-slate-600 cursor-pointer hover:bg-slate-50">Reset seed data</button>
+        </div>
+    </header>
+
+    <!-- Tabs -->
+    <nav class="bg-white border-b border-slate-200 px-6 flex gap-8 text-sm text-slate-600">
+        <button id="tab-btn-directory" class="py-3 px-1 active-tab cursor-pointer">Staff overtime dashboard</button>
+        <button id="tab-btn-form" class="py-3 px-1 cursor-pointer">New overtime request</button>
+        <button id="tab-btn-history" class="py-3 px-1 cursor-pointer relative">
+            Request log
+            <span id="approval-badge" class="hidden absolute -top-0.5 -right-4 bg-amber-500 text-white text-[10px] font-bold rounded-full px-1.5 py-0.5"></span>
+        </button>
+        <button id="tab-btn-leave" class="py-3 px-1 cursor-pointer">Leave entry</button>
+        <button id="tab-btn-profiles" class="py-3 px-1 cursor-pointer">Staff profiles</button>
+        <button id="tab-btn-audit" class="py-3 px-1 cursor-pointer">Audit</button>
+    </nav>
+
+    <main class="flex-1 p-6">
+
+        <!-- dashboard -->
+        <section id="tab-directory" class="space-y-4">
+            <div>
+                <h2 id="dashboard-title" class="text-lg font-bold">Staff overtime dashboard</h2>
+                <p id="dashboard-description" class="text-sm text-slate-600">Rolling overtime exposure per staff member, highest first. Hours count from submission, not approval &mdash; only drafts and rejections are excluded. Future approved shifts show as booked; future pending and partially approved shifts show as requested. Click a row to see that person's requests.</p>
+                <p id="dashboard-window-note" class="text-xs text-slate-500 mt-1 tabular"></p>
+            </div>
+            <div data-unit-only class="grid grid-cols-2 gap-3 text-sm max-w-xl">
+                <button type="button" id="tile-awaiting-btn" class="bg-white border border-slate-300 rounded-lg px-4 py-3 text-left cursor-pointer hover:bg-slate-50" title="Open the approval queue">
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Awaiting sign-off &rarr;</div>
+                    <div id="tile-awaiting" class="text-2xl font-bold tabular text-slate-800">0</div>
+                </button>
+                <button type="button" id="tile-reconcile-btn" class="bg-white border border-emerald-200 rounded-lg px-4 py-3 text-left cursor-pointer hover:bg-emerald-50" title="Approved shifts whose date has passed and are not yet confirmed as worked">
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Needs reconciling &rarr;</div>
+                    <div id="tile-reconcile" class="text-2xl font-bold tabular text-emerald-800">0</div>
+                </button>
+            </div>
+            <div class="bg-white border border-slate-200 rounded-lg overflow-x-auto">
+                <table class="w-full text-sm min-w-[40rem]">
+                    <thead class="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
+                        <tr>
+                            <th class="text-left font-semibold px-4 py-2.5">Staff</th>
+                            <th class="text-left font-semibold px-4 py-2.5">Role</th>
+                            <th class="text-right font-semibold px-4 py-2.5">Rolling OT hours</th>
+                            <th class="text-left font-semibold px-4 py-2.5">Safety status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="directory-tbody" class="divide-y divide-slate-100"></tbody>
+                </table>
+            </div>
+            <p id="safety-legend" class="text-[11px] text-slate-500 flex flex-col sm:flex-row sm:flex-wrap gap-x-4 gap-y-0.5"></p>
+        </section>
+
+        <!-- new request -->
+        <section id="tab-form" class="hidden max-w-3xl mx-auto space-y-4">
+            <h2 id="form-heading" class="text-lg font-bold">New overtime request</h2>
+
+            <form id="ot-booking-form" class="bg-white border border-slate-200 rounded-lg p-5 space-y-5">
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="sm:col-span-2">
+                        <label for="form-staff-select" class="block text-xs font-semibold text-slate-700 mb-1">Staff member</label>
+                        <select id="form-staff-select" required class="w-full border border-slate-300 rounded p-2 text-sm">
+                            <option value="">Select staff member</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="form-date" class="block text-xs font-semibold text-slate-700 mb-1">Shift date</label>
+                        <input type="date" id="form-date" required class="w-full border border-slate-300 rounded p-2 text-sm">
+                    </div>
+                </div>
+
+                <div>
+                    <label for="form-shift-type" class="block text-xs font-semibold text-slate-700 mb-1">Shift type</label>
+                    <select id="form-shift-type" class="w-full sm:w-48 border border-slate-300 rounded p-2 text-sm">
+                        <option value="AM">AM</option>
+                        <option value="Mid">Mid</option>
+                        <option value="PM">PM</option>
+                        <option value="Night">Night</option>
+                    </select>
+                </div>
+
+                <label class="flex items-start gap-2.5 bg-slate-50 border border-slate-200 rounded p-3 cursor-pointer">
+                    <input type="checkbox" id="form-rostered-toggle" class="mt-0.5" checked>
+                    <span class="text-xs">
+                        <span class="font-semibold text-slate-800 block">Is this person rostered on shift today?</span>
+                        <span class="text-slate-600">Tick to enter rostered start and finish. Leave unticked for an extra shift on a day off.</span>
+                    </span>
+                </label>
+
+                <fieldset id="form-rostered-fieldset" class="border border-slate-200 rounded p-4">
+                    <legend class="text-xs font-bold uppercase tracking-wider text-slate-500 px-1">Rostered shift</legend>
+                    <p class="text-[11px] text-slate-500 mb-3">Sourced from the roster in the target system. Entered manually here.</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                            <label for="form-normal-start-time" class="block text-xs font-semibold text-slate-700 mb-1">Start</label>
+                            <input type="time" id="form-normal-start-time" value="07:30" class="w-full border border-slate-300 rounded p-2 text-sm">
+                        </div>
+                        <div>
+                            <label for="form-normal-end-time" class="block text-xs font-semibold text-slate-700 mb-1">Finish</label>
+                            <input type="time" id="form-normal-end-time" value="15:30" class="w-full border border-slate-300 rounded p-2 text-sm">
+                        </div>
+                        <div>
+                            <span class="block text-xs font-semibold text-slate-700 mb-1">Rostered hours</span>
+                            <output id="calc-normal-hours" class="block border border-slate-200 bg-slate-50 rounded p-2 text-sm font-semibold tabular">0.0 hrs</output>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <fieldset class="border border-slate-200 rounded p-4">
+                    <legend class="text-xs font-bold uppercase tracking-wider text-slate-500 px-1">Overtime</legend>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                            <label for="form-start-time" class="block text-xs font-semibold text-slate-700 mb-1">Start</label>
+                            <input type="time" id="form-start-time" value="15:30" required class="w-full border border-slate-300 rounded p-2 text-sm">
+                        </div>
+                        <div>
+                            <label for="form-end-time" class="block text-xs font-semibold text-slate-700 mb-1">Finish</label>
+                            <input type="time" id="form-end-time" value="22:00" required class="w-full border border-slate-300 rounded p-2 text-sm">
+                        </div>
+                        <div>
+                            <span class="block text-xs font-semibold text-slate-700 mb-1">Overtime hours</span>
+                            <output id="calc-ot-duration" class="block border border-slate-200 bg-slate-50 rounded p-2 text-sm font-semibold tabular">0.0 hrs</output>
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-slate-500 mt-3">A finish time earlier than the start means the shift runs past midnight into the next day. It is checked against the next day's bookings too.</p>
+                    <p id="form-total-hours-row" class="text-xs text-slate-600 mt-3">
+                        Total shift duration: <output id="calc-total-hours" class="font-bold text-slate-900 tabular">0.0 hrs</output>
+                    </p>
+                </fieldset>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                        <label for="form-reason-code" class="block text-xs font-semibold text-slate-700 mb-1">Reason</label>
+                        <select id="form-reason-code" required class="w-full border border-slate-300 rounded p-2 text-sm">
+                            <option value="EMERGENT_LEAVE">Cover emergent leave</option>
+                            <option value="BPF">Fill BPF requirements</option>
+                            <option value="OTHER">Other</option>
+                        </select>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label for="form-note" class="block text-xs font-semibold text-slate-700 mb-1">Note <span class="font-normal text-slate-500">(optional)</span></label>
+                        <textarea id="form-note" rows="2" class="w-full border border-slate-300 rounded p-2 text-sm" placeholder="Additional context for the approver"></textarea>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="form-fatigue" class="block text-xs font-semibold text-slate-700 mb-1">Fatigue allowance</label>
+                    <select id="form-fatigue" required class="w-full sm:w-48 border border-slate-300 rounded p-2 text-sm">
+                        <option value="">Select</option>
+                        <option value="yes">Yes</option>
+                        <option value="no">No</option>
+                    </select>
+                    <p class="text-[11px] text-slate-500 mt-1.5">Must be answered. Yes flags the shift before sign-off so it can be rearranged to avoid the allowance where possible.</p>
+                </div>
+
+                <div id="form-validation-alerts" class="hidden space-y-2 text-xs"></div>
+
+                <div class="flex gap-2 pt-1">
+                    <button type="submit" id="form-submit-btn" class="bg-blue-600 text-white text-sm font-semibold rounded px-4 py-2 cursor-pointer hover:bg-blue-700">Submit overtime request</button>
+                    <button type="button" id="form-cancel-btn" class="border border-slate-300 text-slate-700 text-sm font-semibold rounded px-4 py-2 cursor-pointer hover:bg-slate-50">Cancel</button>
+                </div>
+            </form>
+        </section>
+
+        <!-- request log -->
+        <section id="tab-history" class="hidden space-y-4">
+            <div class="flex items-end justify-between gap-4 flex-wrap">
+                <div>
+                    <h2 id="history-heading" class="text-lg font-bold">Request log</h2>
+                    <p id="history-description" class="text-sm text-slate-600">Requests with their status and sign-off record. Shows <strong>active</strong> requests by default; ended ones &mdash; worked, not worked, cancelled, rejected &mdash; are behind the status filter. Filter to <strong>awaiting sign-off</strong> for the approval queue.</p>
+                </div>
+                <div class="flex gap-3">
+                <div id="history-staff-filter-wrap">
+                    <label for="history-staff-filter" class="block text-[10px] font-bold uppercase text-slate-500 tracking-wider mb-1">Staff</label>
+                    <select id="history-staff-filter" class="border border-slate-300 rounded px-2 py-1.5 text-sm bg-white"></select>
+                </div>
+                <div>
+                    <label for="history-filter" class="block text-[10px] font-bold uppercase text-slate-500 tracking-wider mb-1">Status</label>
+                    <select id="history-filter" class="border border-slate-300 rounded px-2 py-1.5 text-sm bg-white">
+                        <option value="ACTIVE">Active (not yet ended)</option>
+                        <option value="ALL">All requests</option>
+                        <option value="AWAITING">Awaiting sign-off</option>
+                        <option value="RECONCILE">Needs reconciling</option>
+                        <option value="APPROVED">Approved</option>
+                        <option value="WORKED">Worked</option>
+                        <option value="DRAFT">Draft</option>
+                        <option value="REJECTED">Rejected</option>
+                        <option value="CANCELLED">Cancelled</option>
+                        <option value="NOT_WORKED">Not worked</option>
+                    </select>
+                </div>
+                </div>
+            </div>
+            <div class="bg-white border border-slate-200 rounded-lg overflow-x-auto">
+                <table class="w-full text-sm min-w-[62rem]">
+                    <thead class="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
+                        <tr>
+                            <th class="text-left font-semibold px-4 py-2.5">Request</th>
+                            <th class="text-left font-semibold px-4 py-2.5">Staff</th>
+                            <th class="text-left font-semibold px-4 py-2.5"><button type="button" data-sort="date" class="log-sort uppercase tracking-wider font-semibold cursor-pointer hover:text-slate-800" title="Sort by shift date">Shift <span class="sort-arrow"></span></button></th>
+                            <th class="text-right font-semibold px-4 py-2.5">OT hrs</th>
+                            <th class="text-left font-semibold px-4 py-2.5">Reason</th>
+                            <th class="text-left font-semibold px-4 py-2.5"><button type="button" data-sort="status" class="log-sort uppercase tracking-wider font-semibold cursor-pointer hover:text-slate-800" title="Sort by status">Status <span class="sort-arrow"></span></button></th>
+                            <th data-staff-only-hide class="text-left font-semibold px-4 py-2.5">Sign-off</th>
+                            <th class="text-left font-semibold px-4 py-2.5">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="history-tbody" class="divide-y divide-slate-100"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- staff profiles -->
+        <section id="tab-profiles" class="hidden max-w-5xl mx-auto space-y-4"><div><h2 class="text-lg font-bold">Staff profiles</h2><p class="text-sm text-slate-600">Set the award stream and employment profile. Contracted hours are calculated as FTE × 76.</p></div><div class="bg-white border border-slate-200 rounded-lg overflow-x-auto"><table class="w-full text-sm"><thead class="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500"><tr><th class="text-left px-4 py-2.5">Staff</th><th class="text-left px-4 py-2.5">Role</th><th class="text-left px-4 py-2.5">Stream</th><th class="text-left px-4 py-2.5">Employment</th><th class="text-left px-4 py-2.5">FTE</th><th class="text-left px-4 py-2.5">Contracted hrs</th></tr></thead><tbody id="profiles-tbody" class="divide-y divide-slate-100"></tbody></table></div></section>
+
+        <!-- leave -->
+        <section id="tab-leave" class="hidden max-w-3xl mx-auto space-y-4">
+            <div>
+                <h2 class="text-lg font-bold">Leave entry</h2>
+                <p class="text-sm text-slate-600">Restricted. Retained only until leave can be sourced from the roster system.</p>
+            </div>
+
+            <div class="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-900">
+                <strong>Known limitation.</strong> The sick-leave warning depends entirely on this data. If leave is not entered, a staff member displays as safe with no indication the record is incomplete.
+            </div>
+
+            <form id="leave-form" class="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                        <label for="leave-staff-select" class="block text-xs font-semibold text-slate-700 mb-1">Staff member</label>
+                        <select id="leave-staff-select" required class="w-full border border-slate-300 rounded p-2 text-sm">
+                            <option value="">Select staff member</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="leave-date" class="block text-xs font-semibold text-slate-700 mb-1">Leave date</label>
+                        <input type="date" id="leave-date" required class="w-full border border-slate-300 rounded p-2 text-sm">
+                    </div>
+                    <div>
+                        <label for="leave-type" class="block text-xs font-semibold text-slate-700 mb-1">Leave type</label>
+                        <select id="leave-type" class="w-full border border-slate-300 rounded p-2 text-sm">
+                            <option value="Sick">Sick</option>
+                            <option value="Emergent">Emergent</option>
+                            <option value="Planned">Planned</option>
+                        </select>
+                    </div>
+                </div>
+                <button type="submit" class="bg-blue-600 text-white text-sm font-semibold rounded px-4 py-2 cursor-pointer hover:bg-blue-700">Record leave</button>
+            </form>
+
+            <div class="bg-white border border-slate-200 rounded-lg overflow-x-auto">
+                <table class="w-full text-sm min-w-[34rem]">
+                    <thead class="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
+                        <tr>
+                            <th class="text-left font-semibold px-4 py-2.5">Staff</th>
+                            <th class="text-left font-semibold px-4 py-2.5">Date</th>
+                            <th class="text-left font-semibold px-4 py-2.5">Type</th>
+                            <th class="text-left font-semibold px-4 py-2.5">In window</th>
+                            <th class="px-4 py-2.5"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="leave-tbody" class="divide-y divide-slate-100"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- audit -->
+        <section id="tab-audit" class="hidden space-y-4">
+            <div>
+                <h2 class="text-lg font-bold">Audit</h2>
+                <p class="text-sm text-slate-600">Every change made in this app, newest first. This screen is read-only &mdash; entries cannot be edited or removed once written.</p>
+            </div>
+
+            <div class="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-900">
+                <strong>Prototype limitation.</strong> Records are held in browser storage on this device only. There is no real sign-in &mdash; &ldquo;Signed in as&rdquo; in the header is a picker anyone can change &mdash; and &ldquo;Reset seed data&rdquo; clears the trail along with everything else. This is not a tamper-proof audit.
+            </div>
+
+            <div class="bg-white border border-slate-200 rounded-lg overflow-x-auto">
+                <table class="w-full text-sm min-w-[48rem]">
+                    <thead class="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
+                        <tr>
+                            <th class="text-left font-semibold px-4 py-2.5">When</th>
+                            <th class="text-left font-semibold px-4 py-2.5">Change</th>
+                            <th class="text-left font-semibold px-4 py-2.5">Record</th>
+                            <th class="text-left font-semibold px-4 py-2.5">Detail</th>
+                            <th class="text-left font-semibold px-4 py-2.5">By</th>
+                        </tr>
+                    </thead>
+                    <tbody id="audit-tbody" class="divide-y divide-slate-100"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- action dialog -->
+        <dialog id="action-dialog" class="m-auto rounded-lg border border-slate-300 p-0 w-11/12 max-w-md backdrop:bg-slate-900/40">
+            <form method="dialog" id="action-form" class="p-5 space-y-4">
+                <div>
+                    <h2 id="action-dialog-title" class="text-base font-bold"></h2>
+                    <p id="action-dialog-summary" class="text-xs text-slate-600 mt-1 tabular"></p>
+                    <p id="action-dialog-note" class="text-xs text-slate-500 mt-1"></p>
+                </div>
+                <div id="action-warning" class="hidden p-2.5 bg-amber-50 border border-amber-200 rounded text-xs text-amber-900">
+                    <strong id="action-warning-title"></strong>
+                    <p id="action-warning-text" class="mt-0.5"></p>
+                </div>
+                <div>
+                    <label id="action-label" for="action-input" class="block text-xs font-semibold text-slate-700 mb-1"></label>
+                    <input id="action-input" type="text" autocomplete="off" class="w-full border border-slate-300 rounded p-2 text-sm">
+                    <textarea id="action-textarea" rows="3" class="hidden w-full border border-slate-300 rounded p-2 text-sm"></textarea>
+                    <p id="action-error" class="hidden text-[11px] text-red-700 mt-1">This is required before continuing.</p>
+                </div>
+                <div class="flex gap-2 justify-end">
+                    <button type="button" id="action-dialog-close" class="border border-slate-300 text-slate-700 text-sm font-semibold rounded px-4 py-2 cursor-pointer hover:bg-slate-50">Back</button>
+                    <button type="submit" id="action-submit-btn" class="bg-green-700 text-white text-sm font-semibold rounded px-4 py-2 cursor-pointer hover:bg-green-800"></button>
+                </div>
+            </form>
+        </dialog>
+
+
+    </main>
+
+    <footer class="bg-white border-t border-slate-200 px-6 py-3 text-xs text-slate-500">
+        <span>Prototype. Browser storage only &mdash; no server, no sign-in. Not for operational use.</span>
+    </footer>
+
+    <script src="seedData.js"></script>
+    <script src="rules.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
