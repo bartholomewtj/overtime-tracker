@@ -1,8 +1,12 @@
 # Clinical Overtime Tracker
 
-A prototype for tracking nursing overtime requests, rolling fatigue hours and two-level sign-off. Client-side only — open it in a browser; it saves to `localStorage`.
+A prototype for tracking overtime requests and fatigue.
 
-**This is a specification carrier, not a system.** No server, no sign-in, no audit integrity. It exists to settle the workflow, the data model and the safety rules before a real build.
+Two-level sign-off. Client-side only.
+
+Open it in a browser; it saves to `localStorage`.
+
+**This is a specification carrier, not a system.** No server, no sign-in, no audit integrity. It exists to settle the workflow, the data model and the rules before a real build.
 
 This public repo is the run-kit: the five product files, tests, and this README. Staff names and overtime notes are synthetic.
 
@@ -80,6 +84,6 @@ Pay-overtime (not ordinary extra-shift hours) is summed in a 14-day rolling wind
 These are deliberate.
 
 - **No roster feed.** Rest and clash checks see overtime requests only.
-- **Manual leave.** If leave is not entered, the sick-leave warning fails silently.
+- **Manual leave.** If leave is not entered, the sick-leave warning fails without warning.
 - **No real sign-in.** *Signed in as* is a picker anyone can change.
 - **No audit integrity.** Records live in browser storage on one device. Reset clears them. The Audit screen shows the workflow an audit trail needs. It is not evidence.
