@@ -8,7 +8,7 @@ Staff names and overtime notes are synthetic.
 
 ## Run it
 
-Open `index.html` in a browser. **Reset seed data** in the header clears `localStorage` and reloads the seed.
+Open `index.html` in a browser, or the [live demo](https://bartholomewtj.github.io/overtime-tracker/). **Reset seed data** in the header clears `localStorage` and reloads the seed.
 
 The seed is a fake mental-health triage unit: 10 staff, 45 requests, 6 leave records. Dates are offsets from today so the rolling window stays meaningful.
 
