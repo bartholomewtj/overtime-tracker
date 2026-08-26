@@ -4,7 +4,7 @@ A prototype for tracking nursing overtime requests, rolling fatigue hours and tw
 
 **This is a specification carrier, not a system.** No server, no sign-in, no audit integrity. It exists to settle the workflow, the data model and the safety rules before a real build.
 
-Staff names and overtime notes are synthetic.
+This public repo is the run-kit: the five product files, tests, and this README. Staff names and overtime notes are synthetic.
 
 ## Run it
 
